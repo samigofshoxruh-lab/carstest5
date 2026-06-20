@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Админка — CarQR</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+.admin-container { padding: 40px 20px; max-width: 1200px; margin: 0 auto; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.admin-table th, .admin-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+.admin-table th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; }
+.price-edit { display: flex; gap: 8px; align-items: center; }
+.price-edit input { width: 100px; }
+.section-title { font-size: 20px; font-weight: 700; margin-bottom: 16px; }
+.themes-admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 16px; }
+.theme-admin-card {
+  border: 2px solid var(--border); border-radius: 14px; overflow: hidden;
+  transition: border-color .2s;
+}
+.theme-admin-card:hover { border-color: var(--accent); }
+.theme-admin-preview { height: 90px; position: relative; }
+.theme-admin-preview .theme-label {
+  position: absolute; bottom: 8px; left: 8px;
+  background: rgba(0,0,0,.5); color:#fff; font-size:11px;
+  padding: 2px 8px; border-radius: 99px; backdrop-filter: blur(4px);
+}
+.theme-admin-info { padding: 10px 12px; background: var(--bg3); }
+.theme-admin-info strong { display: block; font-size: 14px; margin-bottom: 4px; }
+.theme-admin-actions { display: flex; gap: 6px; margin-top: 8px; }
+
+/* Modal для создания темы */
+.color-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.color-row label { flex: 1; font-size: 13px; color: var(--muted); }
+.color-row input[type="color"] { width: 48px; height: 36px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: none; padding: 2px; }
+.color-row input[type="text"] { flex: 2; }
+.theme-live-preview {
+  height: 80px; border-radius: 10px; border: 2px solid transparent;
+  transition: all .3s; margin-bottom: 12px;
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="logo" style="text-decoration:none">
+      <svg width="130" height="34" viewBox="0 0 180 48" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="lg1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" style="stop-color:#5b6cff"/><stop offset="100%" style="stop-color:#8b5cf6"/></linearGradient></defs>
+        <rect x="0" y="6" width="36" height="36" rx="8" fill="url(#lg1)"/>
+        <rect x="6" y="12" width="9" height="9" rx="1.5" fill="white"/>
+        <rect x="21" y="12" width="9" height="9" rx="1.5" fill="white"/>
+        <rect x="6" y="27" width="9" height="9" rx="1.5" fill="white"/>
+        <rect x="21" y="21" width="4" height="4" rx="1" fill="white"/>
+        <rect x="27" y="21" width="3" height="4" rx="1" fill="white"/>
+        <rect x="21" y="27" width="4" height="4" rx="1" fill="white"/>
+        <rect x="27" y="32" width="3" height="4" rx="1" fill="white"/>
+        <text x="46" y="32" font-family="'Space Grotesk','Inter',sans-serif" font-size="26" font-weight="700" fill="#e8e9ec">Car</text>
+        <text x="94" y="32" font-family="'Space Grotesk','Inter',sans-serif" font-size="26" font-weight="800" fill="url(#lg1)">QR</text>
+      </svg>
+    </a>
+    <div class="nav-links">
+      <a href="dashboard.html">Кабинет</a>
+      <a href="#" onclick="logout()">Выйти</a>
+    </div>
+  </div>
+</nav>
+
+<div class="admin-container">
+  <h1 style="font-size:28px;margin-bottom:8px;">Административная панель</h1>
+  <p class="text-muted" style="margin-bottom:32px;">Управление пользователями, ценами и темами</p>
+
+  <div id="loader" class="spinner"></div>
+
+  <!-- Управление пользователем (поиск + действия) -->
+  <div id="user-manage-section" class="hidden">
+    <div class="section-title">Управление пользователем</div>
+    <div class="card">
+      <div class="search-bar" style="display:flex;gap:10px;margin-bottom:6px">
+        <input type="text" id="um-search" class="form-control" placeholder="Email или имя пользователя…">
+        <button class="btn btn-primary" onclick="searchUsers()">🔍 Найти</button>
+      </div>
+      <p class="text-muted" style="font-size:12px;margin-bottom:4px">Можно искать по части email, имени или номеру авто</p>
+      <div id="um-results" style="margin-top:14px;display:flex;flex-direction:column;gap:10px"></div>
+    </div>
+  </div>
+
+  <!-- Пользователи -->
+  <div id="users-section" class="hidden" style="margin-top:40px;">
+    <div class="section-title">Все пользователи</div>
+    <div class="table-wrap card">
+      <table class="admin-table">
+        <thead><tr><th>ID</th><th>Имя</th><th>Email</th><th>Баланс</th><th>QR</th><th>Фото</th><th>Тема</th><th>Статус</th></tr></thead>
+        <tbody id="users-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Цены -->
+  <div id="prices-section" class="hidden" style="margin-top:40px;">
+    <div class="section-title">Управление ценами</div>
+    <div class="card">
+      <div id="prices-list"></div>
+      <button class="btn btn-primary" onclick="savePrices()" style="margin-top:16px;">Сохранить цены</button>
+    </div>
+  </div>
+
+  <!-- Темы -->
+  <div id="themes-section" class="hidden" style="margin-top:40px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+      <div class="section-title" style="margin:0">Темы оформления</div>
+      <button class="btn btn-primary btn-sm" onclick="openThemeModal()">+ Создать тему</button>
+    </div>
+    <div class="themes-admin-grid" id="themes-admin-grid"></div>
+  </div>
+
+  <!-- Рассылка -->
+  <div id="newsletter-section" class="hidden" style="margin-top:40px;">
+    <div class="section-title">Новостная рассылка</div>
+    <div class="card">
+      <p class="text-muted" style="font-size:13px;margin-bottom:14px">
+        Письмо уйдёт всем пользователям, которые не отписались от рассылки и не заблокированы.
+        В каждое письмо автоматически добавляется ссылка для отписки — это требование почтовых провайдеров,
+        без неё письма будут попадать в спам или приведут к блокировке отправителя.
+      </p>
+      <div class="form-group">
+        <label>Тема письма</label>
+        <input type="text" id="nl-subject" class="form-control" placeholder="Например: Новая тема оформления в CarQR!">
+      </div>
+      <div class="form-group">
+        <label>Текст письма</label>
+        <textarea id="nl-body" class="form-control" rows="6" placeholder="Текст рассылки…"></textarea>
+      </div>
+      <div id="nl-recipients-info" class="text-muted" style="font-size:13px;margin-bottom:10px"></div>
+      <button class="btn btn-primary" onclick="sendNewsletter()" id="nl-send-btn">📨 Отправить рассылку</button>
+      <div class="alert alert-info" style="margin-top:14px;font-size:13px">
+        ℹ️ Для отправки нужна настроенная Edge Function <code>send-newsletter</code> в Supabase
+        с подключённым email-провайдером (например, Resend) на вашем домене.
+        См. файл <code>EMAIL_SETUP.md</code> с инструкцией.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: управление конкретным пользователем -->
+<div id="user-modal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-title">Управление пользователем</div>
+    <div id="um-modal-info" style="margin-bottom:18px;font-size:14px;color:var(--muted)"></div>
+
+    <div class="form-group">
+      <label>Баланс (сум)</label>
+      <div style="display:flex;gap:8px">
+        <input type="number" id="um-balance-amount" class="form-control" placeholder="Сумма">
+        <select id="um-balance-mode" class="form-control" style="max-width:140px">
+          <option value="add">Добавить</option>
+          <option value="subtract">Списать</option>
+          <option value="set">Выставить</option>
+        </select>
+      </div>
+      <button class="btn btn-outline w-full" style="margin-top:10px" onclick="applyBalanceChange()">Применить</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="form-group">
+      <button class="btn btn-outline w-full" onclick="removeUserQR()">🗑 Удалить QR-код пользователя</button>
+    </div>
+
+    <div class="form-group">
+      <button class="btn btn-danger w-full" id="um-block-btn" onclick="toggleBlockUser()">🚫 Заблокировать</button>
+    </div>
+
+    <button class="btn btn-outline w-full" onclick="closeUserModal()" style="margin-top:8px">Закрыть</button>
+  </div>
+</div>
+
+<!-- Modal: создание/редактирование темы -->
+<div id="theme-modal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-title" id="modal-title">Создать тему</div>
+
+    <div class="form-group">
+      <label>ID темы (латиница, без пробелов)</label>
+      <input type="text" id="t-id" class="form-control" placeholder="например: sunset" oninput="validateId(this)">
+      <span id="id-hint" style="font-size:12px;color:var(--muted)"></span>
+    </div>
+    <div class="form-group">
+      <label>Название темы</label>
+      <input type="text" id="t-name" class="form-control" placeholder="Sunset">
+    </div>
+
+    <div style="font-size:13px;color:var(--muted);margin-bottom:10px;font-weight:500">Цвета карточки</div>
+
+    <div class="color-row">
+      <label>Фон карточки</label>
+      <input type="color" id="t-bg-picker" value="#1a1e28" oninput="syncColor('t-bg-picker','t-bg')">
+      <input type="text" id="t-bg" class="form-control" value="#1a1e28" placeholder="#1a1e28" oninput="syncPicker('t-bg','t-bg-picker');updatePreview()">
+    </div>
+    <div class="color-row">
+      <label>Цвет бордера / акцент</label>
+      <input type="color" id="t-border-picker" value="#5b6cff" oninput="syncColor('t-border-picker','t-border')">
+      <input type="text" id="t-border" class="form-control" value="#5b6cff" placeholder="#5b6cff" oninput="syncPicker('t-border','t-border-picker');updatePreview()">
+    </div>
+    <div class="color-row">
+      <label>Цвет текста</label>
+      <input type="color" id="t-text-picker" value="#e8e9ec" oninput="syncColor('t-text-picker','t-text')">
+      <input type="text" id="t-text" class="form-control" value="#e8e9ec" placeholder="#e8e9ec" oninput="syncPicker('t-text','t-text-picker');updatePreview()">
+    </div>
+    <div class="form-group">
+      <label>Box-shadow (опционально)</label>
+      <input type="text" id="t-shadow" class="form-control" placeholder="0 0 40px rgba(0,0,0,.5)" oninput="updatePreview()">
+    </div>
+    <div class="form-group">
+      <label>Тёмная тема?</label>
+      <select id="t-dark" class="form-control">
+        <option value="true">Да (светлый текст)</option>
+        <option value="false">Нет (тёмный текст)</option>
+      </select>
+    </div>
+
+    <!-- Живой превью -->
+    <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Предпросмотр карточки</div>
+    <div id="theme-live-preview" class="theme-live-preview" style="background:#1a1e28;border-color:#5b6cff;display:flex;align-items:center;justify-content:center;">
+      <span style="font-weight:700;font-size:15px;color:#e8e9ec">CarQR Авто</span>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn btn-primary" style="flex:1" onclick="saveTheme()">Сохранить</button>
+      <button class="btn btn-outline" onclick="closeThemeModal()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast-container"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const { createClient } = supabase;
+const sb = createClient(
+  'https://adserrowoirtofbzctsx.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFkc2Vycm93b2lydG9mYnpjdHN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4ODQ5MTksImV4cCI6MjA5NzQ2MDkxOX0.5hO2G5lrmxdYAapYphvXfz6PInTCkSfFQTArPwMTOI0'
+);
+
+const ACTION_LABELS = {
+  get_qr: 'Активация QR-кода',
+  change_theme: 'Смена темы',
+  add_photo: 'Фото авто',
+  add_phone: 'Добавление контакта'
+};
+
+let allPrices = {};
+let editingThemeId = null; // null = создание, string = редактирование
+
+async function init() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) { window.location.href = 'login.html'; return; }
+
+  const { data: profile } = await sb.from('profiles').select('is_admin').eq('id', user.id).single();
+  if (!profile?.is_admin) {
+    toast('У вас нет прав администратора', 'error');
+    setTimeout(() => window.location.href = 'dashboard.html', 1500);
+    return;
+  }
+
+  document.getElementById('loader').classList.add('hidden');
+  ['user-manage-section','users-section','prices-section','themes-section','newsletter-section'].forEach(id =>
+    document.getElementById(id).classList.remove('hidden')
+  );
+
+  loadUsers();
+  loadPrices();
+  loadThemes();
+  loadRecipientsCount();
+}
+
+async function loadUsers() {
+  const { data, error } = await sb.rpc('admin_get_all_profiles');
+  if (error) { toast('Ошибка загрузки пользователей', 'error'); return; }
+  const tbody = document.getElementById('users-tbody');
+  if (!data?.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">Нет пользователей</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(p => `
+    <tr>
+      <td style="font-size:12px;color:var(--muted);">${p.id.slice(0,8)}…</td>
+      <td>${escapeHtml(p.full_name) || '—'}</td>
+      <td>${escapeHtml(p.email) || '—'}</td>
+      <td>${(p.balance || 0).toLocaleString('ru-RU')} сум</td>
+      <td>${p.qr_active ? '✅' : '❌'}</td>
+      <td>${p.has_photo ? '✅' : '❌'}</td>
+      <td>${escapeHtml(p.theme) || 'classic'}</td>
+      <td>${p.is_blocked ? '<span class="badge badge-danger">Блок</span>' : '<span class="badge badge-success">Активен</span>'}</td>
+    </tr>
+  `).join('');
+}
+
+// =================== ПОИСК И УПРАВЛЕНИЕ ПОЛЬЗОВАТЕЛЕМ ===================
+
+let currentManagedUser = null;
+
+async function searchUsers() {
+  const q = document.getElementById('um-search').value.trim();
+  const res = document.getElementById('um-results');
+  res.innerHTML = '<div class="spinner" style="width:24px;height:24px;border-width:2px;margin:10px auto"></div>';
+
+  const { data, error } = await sb.rpc('admin_search_profiles', { p_query: q });
+  if (error) { res.innerHTML = '<p class="text-muted">Ошибка поиска: ' + escapeHtml(error.message) + '</p>'; return; }
+  if (!data?.length) { res.innerHTML = '<p class="text-muted">Ничего не найдено</p>'; return; }
+
+  res.innerHTML = data.map(u => `
+    <div class="card" style="display:flex;align-items:center;justify-content:between;gap:12px;padding:14px 16px;">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600">${escapeHtml(u.full_name) || 'Без имени'} ${u.is_blocked ? '<span class="badge badge-danger" style="margin-left:6px">Блок</span>' : ''}</div>
+        <div style="font-size:13px;color:var(--muted)">${escapeHtml(u.email) || '—'} · ${(u.balance||0).toLocaleString('ru-RU')} сум · QR: ${u.qr_active ? '✅' : '❌'}</div>
+      </div>
+      <button class="btn btn-outline btn-sm" onclick='openUserModal(${JSON.stringify(u).replace(/'/g, "&#39;")})'>Управлять</button>
+    </div>
+  `).join('');
+}
+
+document.getElementById('um-search')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchUsers(); });
+
+function openUserModal(u) {
+  currentManagedUser = u;
+  document.getElementById('um-modal-info').innerHTML =
+    `<strong>${escapeHtml(u.full_name) || 'Без имени'}</strong><br>${escapeHtml(u.email) || '—'}<br>Баланс: ${(u.balance||0).toLocaleString('ru-RU')} сум · QR: ${u.qr_active ? 'активен' : 'не активен'}`;
+  document.getElementById('um-balance-amount').value = '';
+  document.getElementById('um-balance-mode').value = 'add';
+  const blockBtn = document.getElementById('um-block-btn');
+  blockBtn.textContent = u.is_blocked ? '✅ Разблокировать' : '🚫 Заблокировать';
+  blockBtn.className = u.is_blocked ? 'btn btn-outline w-full' : 'btn btn-danger w-full';
+  document.getElementById('user-modal').classList.remove('hidden');
+}
+
+function closeUserModal() {
+  document.getElementById('user-modal').classList.add('hidden');
+  currentManagedUser = null;
+}
+
+async function applyBalanceChange() {
+  if (!currentManagedUser) return;
+  const amountRaw = parseFloat(document.getElementById('um-balance-amount').value);
+  if (isNaN(amountRaw)) { toast('Введите сумму', 'error'); return; }
+  let mode = document.getElementById('um-balance-mode').value;
+  let amount = amountRaw;
+  if (mode === 'subtract') { amount = -Math.abs(amountRaw); mode = 'add'; }
+
+  const { data, error } = await sb.rpc('admin_set_balance', {
+    p_user_id: currentManagedUser.id, p_amount: amount, p_mode: mode,
+    p_note: 'Изменено вручную через админ-панель'
+  });
+  if (error) { toast('Ошибка: ' + error.message, 'error'); return; }
+  toast('Баланс обновлён!', 'success');
+  currentManagedUser.balance = data?.[0]?.balance ?? currentManagedUser.balance;
+  document.getElementById('um-modal-info').innerHTML =
+    `<strong>${escapeHtml(currentManagedUser.full_name) || 'Без имени'}</strong><br>${escapeHtml(currentManagedUser.email) || '—'}<br>Баланс: ${(currentManagedUser.balance||0).toLocaleString('ru-RU')} сум · QR: ${currentManagedUser.qr_active ? 'активен' : 'не активен'}`;
+  loadUsers();
+}
+
+async function removeUserQR() {
+  if (!currentManagedUser) return;
+  if (!confirm(`Удалить QR-код пользователя ${currentManagedUser.email || ''}?`)) return;
+  const { error } = await sb.rpc('admin_delete_user_qr', { p_user_id: currentManagedUser.id });
+  if (error) { toast('Ошибка: ' + error.message, 'error'); return; }
+  toast('QR-код удалён', 'success');
+  currentManagedUser.qr_active = false;
+  loadUsers();
+}
+
+async function toggleBlockUser() {
+  if (!currentManagedUser) return;
+  const newState = !currentManagedUser.is_blocked;
+  if (newState && !confirm(`Заблокировать пользователя ${currentManagedUser.email || ''}? Его публичная страница перестанет быть доступна.`)) return;
+
+  const { error } = await sb.rpc('admin_set_blocked', { p_user_id: currentManagedUser.id, p_blocked: newState });
+  if (error) { toast('Ошибка: ' + error.message, 'error'); return; }
+  currentManagedUser.is_blocked = newState;
+  toast(newState ? 'Пользователь заблокирован' : 'Пользователь разблокирован', 'success');
+  const blockBtn = document.getElementById('um-block-btn');
+  blockBtn.textContent = newState ? '✅ Разблокировать' : '🚫 Заблокировать';
+  blockBtn.className = newState ? 'btn btn-outline w-full' : 'btn btn-danger w-full';
+  loadUsers();
+}
+
+// =================== РАССЫЛКА ===================
+
+async function loadRecipientsCount() {
+  const { data, error } = await sb.rpc('admin_get_subscribed_emails');
+  const el = document.getElementById('nl-recipients-info');
+  if (error) { el.textContent = 'Не удалось посчитать получателей'; return; }
+  el.textContent = `Получателей: ${data?.length || 0} (без отписавшихся и заблокированных)`;
+}
+
+async function sendNewsletter() {
+  const subject = document.getElementById('nl-subject').value.trim();
+  const body = document.getElementById('nl-body').value.trim();
+  if (!subject || !body) { toast('Заполните тему и текст письма', 'error'); return; }
+  if (!confirm('Отправить рассылку всем подписанным пользователям?')) return;
+
+  const btn = document.getElementById('nl-send-btn');
+  btn.disabled = true; btn.textContent = 'Отправка...';
+
+  const { data, error } = await sb.functions.invoke('send-newsletter', {
+    body: { subject, body }
+  });
+
+  btn.disabled = false; btn.textContent = '📨 Отправить рассылку';
+
+  if (error) { toast('Ошибка отправки: ' + error.message, 'error'); return; }
+  toast(`Рассылка отправлена (${data?.sent || 0} писем)`, 'success');
+}
+
+function escapeHtml(str) {
+  if (!str) return str;
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+async function loadPrices() {
+  const { data } = await sb.from('settings').select('key,value');
+  if (!data) return;
+  allPrices = {};
+  data.forEach(r => { allPrices[r.key] = r.value; });
+  const list = document.getElementById('prices-list');
+  list.innerHTML = Object.entries(allPrices).map(([key, val]) => `
+    <div class="price-edit" style="padding:10px 0;border-bottom:1px solid var(--border);">
+      <span style="flex:1;font-weight:500;">${ACTION_LABELS[key] || key}</span>
+      <input type="number" class="form-control" id="price-${key}" value="${val}" style="width:120px;">
+      <span style="color:var(--muted);font-size:13px;">сум</span>
+    </div>
+  `).join('');
+}
+
+async function savePrices() {
+  const updates = [];
+  for (const key of Object.keys(allPrices)) {
+    const input = document.getElementById('price-' + key);
+    const newVal = parseInt(input.value);
+    if (!isNaN(newVal) && newVal >= 0) {
+      updates.push({ key, value: String(newVal) });
+    }
+  }
+  if (!updates.length) { toast('Нет изменений', 'error'); return; }
+
+  for (const item of updates) {
+    const { error } = await sb.rpc('admin_update_price', { p_key: item.key, p_value: item.value });
+    if (error) { toast('Ошибка: ' + error.message, 'error'); return; }
+  }
+  toast('Цены обновлены!', 'success');
+}
+
+// =================== THEMES ===================
+
+async function loadThemes() {
+  const { data, error } = await sb.from('themes').select('*').order('created_at');
+  if (error || !data) { toast('Ошибка загрузки тем', 'error'); return; }
+  const grid = document.getElementById('themes-admin-grid');
+  const STANDARD = ['classic','dark','neon','minimal','luxury'];
+
+  grid.innerHTML = data.map(t => {
+    const previewStyle = `background:${t.css_card_bg};border:2px solid ${t.css_card_border};${t.css_card_shadow?'box-shadow:'+t.css_card_shadow:''}`;
+    const isStandard = STANDARD.includes(t.id);
+    return `
+      <div class="theme-admin-card">
+        <div class="theme-admin-preview" style="${previewStyle}">
+          <span class="theme-label">${t.id}</span>
+        </div>
+        <div class="theme-admin-info">
+          <strong>${escapeHtml(t.name)}</strong>
+          <div style="font-size:12px;color:var(--muted)">${t.is_dark ? '🌙 Тёмная' : '☀️ Светлая'}</div>
+          <div class="theme-admin-actions">
+            <button class="btn btn-outline btn-sm" style="flex:1" onclick="editTheme(${JSON.stringify(t).replace(/"/g,'&quot;')})">✏️ Изменить</button>
+            ${!isStandard ? `<button class="btn btn-danger btn-sm" onclick="deleteTheme('${t.id}', '${escapeHtml(t.name)}')">🗑</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openThemeModal(theme = null) {
+  editingThemeId = theme ? theme.id : null;
+  document.getElementById('modal-title').textContent = theme ? 'Изменить тему' : 'Создать тему';
+
+  document.getElementById('t-id').value = theme?.id || '';
+  document.getElementById('t-id').disabled = !!theme; // нельзя менять ID существующей темы
+  document.getElementById('t-name').value = theme?.name || '';
+
+  const bg = theme?.css_card_bg || '#1a1e28';
+  const border = theme?.css_card_border || '#5b6cff';
+  const text = theme?.css_text || '#e8e9ec';
+  const shadow = theme?.css_card_shadow || '';
+
+  document.getElementById('t-bg').value = bg;
+  document.getElementById('t-bg-picker').value = toHex(bg);
+  document.getElementById('t-border').value = border;
+  document.getElementById('t-border-picker').value = toHex(border);
+  document.getElementById('t-text').value = text;
+  document.getElementById('t-text-picker').value = toHex(text);
+  document.getElementById('t-shadow').value = shadow;
+  document.getElementById('t-dark').value = theme ? String(theme.is_dark) : 'true';
+
+  document.getElementById('id-hint').textContent = '';
+  updatePreview();
+  document.getElementById('theme-modal').classList.remove('hidden');
+}
+
+function editTheme(t) { openThemeModal(t); }
+
+function closeThemeModal() {
+  document.getElementById('theme-modal').classList.add('hidden');
+  editingThemeId = null;
+}
+
+function toHex(color) {
+  // Простая проверка — если уже HEX, возвращаем
+  if (/^#[0-9a-fA-F]{3,6}$/.test(color)) return color;
+  return '#1a1e28'; // fallback
+}
+
+function syncColor(pickerId, textId) {
+  document.getElementById(textId).value = document.getElementById(pickerId).value;
+  updatePreview();
+}
+
+function syncPicker(textId, pickerId) {
+  const val = document.getElementById(textId).value;
+  if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+    document.getElementById(pickerId).value = val;
+  }
+}
+
+function validateId(input) {
+  const val = input.value;
+  const clean = val.replace(/[^a-z0-9_-]/g, '');
+  input.value = clean;
+  document.getElementById('id-hint').textContent = val !== clean ? 'Только латиница, цифры, - и _' : '';
+}
+
+function updatePreview() {
+  const bg = document.getElementById('t-bg').value || '#1a1e28';
+  const border = document.getElementById('t-border').value || '#5b6cff';
+  const text = document.getElementById('t-text').value || '#e8e9ec';
+  const shadow = document.getElementById('t-shadow').value || '';
+  const prev = document.getElementById('theme-live-preview');
+  prev.style.background = bg;
+  prev.style.borderColor = border;
+  prev.style.boxShadow = shadow;
+  prev.querySelector('span').style.color = text;
+}
+
+async function saveTheme() {
+  const id = (document.getElementById('t-id').value || editingThemeId || '').trim();
+  const name = document.getElementById('t-name').value.trim();
+  const bg = document.getElementById('t-bg').value.trim();
+  const border = document.getElementById('t-border').value.trim();
+  const text = document.getElementById('t-text').value.trim();
+  const shadow = document.getElementById('t-shadow').value.trim() || null;
+  const isDark = document.getElementById('t-dark').value === 'true';
+
+  if (!id) { toast('Введите ID темы', 'error'); return; }
+  if (!name) { toast('Введите название', 'error'); return; }
+  if (!bg || !border) { toast('Укажите цвета', 'error'); return; }
+
+  const { error } = await sb.rpc('admin_save_theme', {
+    p_id: id, p_name: name,
+    p_css_card_bg: bg, p_css_card_border: border,
+    p_css_card_shadow: shadow, p_css_text: text,
+    p_is_dark: isDark
+  });
+
+  if (error) { toast('Ошибка: ' + error.message, 'error'); return; }
+  toast(editingThemeId ? 'Тема обновлена!' : 'Тема создана!', 'success');
+  closeThemeModal();
+  loadThemes();
+}
+
+async function deleteTheme(id, name) {
+  if (!confirm(`Удалить тему «${name}»? Пользователи с этой темой переключатся на classic.`)) return;
+  const { error } = await sb.rpc('admin_delete_theme', { p_id: id });
+  if (error) { toast('Ошибка: ' + error.message, 'error'); return; }
+  toast('Тема удалена', 'success');
+  loadThemes();
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  window.location.href = 'login.html';
+}
+
+function toast(msg, type = 'success') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+init();
+</script>
+</body>
+</html>
